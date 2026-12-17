@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  SALES
+  VIEWER
+}
+
+enum FlatStatus {
+  AVAILABLE
+  BOOKED
+  SOLD
+}
+
+enum FlatType {
+  BHK1
+  BHK2
+  BHK3
+  BHK4
+  PENTHOUSE
+  SHOP
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         Role     @default(OWNER)
+  companyId    String?
+  company      Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([companyId])
+}
+
+model Company {
+  id        String    @id @default(cuid())
+  name      String
+  owner     String?
+  phone     String?
+  email     String?
+  address   String?
+  reraNo    String?
+  gstNo     String?
+  year      Int?
+  logoUrl   String?
+  users     User[]
+  projects  Project[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Project {
+  id        String     @id @default(cuid())
+  companyId String
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  location  String?
+  /// real width of the site plan image in metres (depth follows the image's aspect ratio)
+  planWidth Float?
+  sitePlan  SitePlan?
+  buildings Building[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([companyId])
+}
+
+model Building {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  floors    Int
+  perFloor  Int
+  flatType  FlatType @default(BHK2)
+  color     String   @default("#efe9df")
+  sortOrder Int      @default(0)
+  /// centre on the site plan in metres (null = automatic grid)
+  posX      Float?
+  posZ      Float?
+  /// clockwise degrees as seen from above
+  rotation  Float    @default(0)
+  flats     Flat[]
+
+  @@unique([projectId, name])
+}
+
+model Flat {
+  id         String          @id @default(cuid())
+  buildingId String
+  building   Building        @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  floor      Int
+  unit       Int
+  number     String
+  type       FlatType
+  status     FlatStatus      @default(AVAILABLE)
+  areaSqft   Int?
+  price      Decimal?        @db.Decimal(14, 2)
+  ownerName     String?
+  ownerPhone    String?
+  ownerAltPhone String?
+  ownerEmail    String?
+  ownerAddress  String?
+  bookingDate   DateTime?       @db.Date
+  amountPaid    Decimal?        @db.Decimal(14, 2)
+  notes         String?
+  updatedAt  DateTime        @updatedAt
+  logs       FlatStatusLog[]
+
+  @@unique([buildingId, floor, unit])
+  @@index([buildingId, status])
+}
+
+model FlatStatusLog {
+  id        String     @id @default(cuid())
+  flatId    String
+  flat      Flat       @relation(fields: [flatId], references: [id], onDelete: Cascade)
+  from      FlatStatus
+  to        FlatStatus
+  userId    String
+  createdAt DateTime   @default(now())
+
+  @@index([flatId])
+}
+
+model SitePlan {
+  projectId String   @id
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  mime      String
+  data      Bytes
+  pxWidth   Int
+  pxHeight  Int
+  updatedAt DateTime @updatedAt
+}
